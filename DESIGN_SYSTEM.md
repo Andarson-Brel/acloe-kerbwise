@@ -126,6 +126,12 @@ React Native's built-in `Animated` on the native driver (transform and opacity o
 
 ## Screens
 
+- **Launch and app icon:**
+  - The mark is a "K" made of three rounded strokes on a 100-unit grid, in the same drawing style as the icon set. It is white on `brandVivid`.
+  - It is defined once in `src/components/BrandMark.tsx`. `assets/icon.png`, the Android adaptive icon (foreground inside the 66% safe zone, orange background, monochrome layer), `splash-icon.png` and the favicon are rendered from the same geometry.
+  - The native splash (`expo-splash-screen`: orange background, mark 96pt wide) hands over to an identical in-app launch screen.
+  - Once the app is ready (at least 0.6 s), the mark scales to 1.12 and the orange fades out over 420 ms, ease-in-out. With Reduce Motion it is a 160 ms fade.
+  - The status bar is light over the orange.
 - **Deliveries:**
   - An orange hero: title, scooter mark, "X of Y delivered" and progress. While pages are still loading it reads "Loading your deliveries…", the totals show "…" and the bar stays empty; after a failed page it reads "N delivered, list incomplete".
   - An outlined stats card overlapping the hero, with each figure under a small icon and label.
