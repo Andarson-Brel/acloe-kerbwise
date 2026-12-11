@@ -39,3 +39,13 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+.claude/
+
+# private assessment materials (kept locally, never committed)
+courier-brief.md
+courier-api-notes.md
+courier-pr.md
+courier-pr-rn.md
+courier-log-rn.txt
+courier-server.js
+deliveries.json
