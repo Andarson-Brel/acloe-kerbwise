@@ -1,9 +1,11 @@
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hasSeenOnboarding, markOnboardingSeen, resetOnboarding } from './src/api/onboardingStore';
 import { listPendingIds } from './src/api/pendingStore';
+import { BrandMark } from './src/components/BrandMark';
 import { KIcon, KIconName } from './src/components/Icon';
 import { haptic, useReduceMotion } from './src/components/motion';
 import { Separator } from './src/components/ui';
@@ -14,6 +16,9 @@ import { OnboardingScreen } from './src/screens/OnboardingScreen';
 import { SummaryScreen } from './src/screens/SummaryScreen';
 import { colors, motion, radius, size, space, type } from './src/theme';
 import { Delivery } from './src/types/delivery';
+
+// Keep the native splash up until the in-app launch screen, which looks the same, has drawn.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function App() {
   return (
@@ -36,9 +41,9 @@ function Root() {
     };
   }, []);
 
-  if (gate === 'checking') return <View style={styles.root} />;
+  let content: React.ReactNode = null;
   if (gate === 'intro') {
-    return (
+    content = (
       <OnboardingScreen
         onDone={() => {
           void markOnboardingSeen();
@@ -46,16 +51,72 @@ function Root() {
         }}
       />
     );
+  } else if (gate === 'app') {
+    content = (
+      <Main
+        onReplayIntro={() => {
+          void resetOnboarding();
+          setGate('intro');
+        }}
+      />
+    );
   }
   return (
-    <Main
-      onReplayIntro={() => {
-        void resetOnboarding();
-        setGate('intro');
-      }}
-    />
+    <View style={styles.root}>
+      {content}
+      <LaunchScreen ready={gate !== 'checking'} />
+    </View>
   );
 }
+
+// Shown long enough that the mark doesn't flash past on a fast start.
+const LAUNCH_MIN_MS = 600;
+
+/**
+ * The launch screen: the white K on the brand orange, the same as the native splash. Once the app
+ * underneath is ready, the mark eases forward and the orange fades away, revealing the app. The app
+ * is already mounted underneath, so the list starts loading during the launch screen. With Reduce
+ * Motion on, it simply fades.
+ */
+function LaunchScreen({ ready }: { ready: boolean }) {
+  const reduce = useReduceMotion();
+  const [shownAt] = useState(() => Date.now());
+  const [gone, setGone] = useState(false);
+  const exit = useState(() => new Animated.Value(0))[0];
+
+  useEffect(() => {
+    if (!ready) return;
+    const wait = Math.max(0, LAUNCH_MIN_MS - (Date.now() - shownAt));
+    const t = setTimeout(() => {
+      Animated.timing(exit, {
+        toValue: 1,
+        duration: reduce ? motion.fast : 420,
+        easing: Easing.inOut(Easing.cubic),
+        useNativeDriver: true,
+      }).start(() => setGone(true));
+    }, wait);
+    return () => clearTimeout(t);
+  }, [ready, reduce, exit, shownAt]);
+
+  if (gone) return null;
+  const markScale = reduce ? 1 : exit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
+  return (
+    <Animated.View
+      pointerEvents={ready ? 'none' : 'auto'}
+      style={[styles.launch, { opacity: exit.interpolate({ inputRange: [0, 0.15, 1], outputRange: [1, 1, 0] }) }]}
+      onLayout={() => void SplashScreen.hideAsync().catch(() => {})}
+      accessibilityLabel="Kerbwise, loading"
+    >
+      <StatusBar style="light" />
+      <Animated.View style={{ transform: [{ scale: markScale }] }}>
+        <BrandMark size={LAUNCH_MARK} />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+// The native splash draws splash-icon.png 96pt wide, with the mark filling 90% of the image.
+const LAUNCH_MARK = 96 * 0.9;
 
 type Tab = 'deliveries' | 'today';
 
@@ -225,6 +286,7 @@ const hairlineOffset = StyleSheet.hairlineWidth;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  launch: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 100, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandVivid },
   fill: { flex: 1 },
   hidden: { display: 'none' },
   detail: { backgroundColor: colors.canvas, zIndex: 5 },
